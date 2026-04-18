@@ -1,0 +1,58 @@
+Folder Name - skills/python-expert
+
+File Name: 01-code-quality.md
+# Skill: Python Code Quality
+## Mandate
+Fix "bad" code. Modern standards. Readability over cleverness.
+
+## Python Engineering Standards
+
+### 1. Type Safety
+- **Mandatory Hints**: signatures MUST have hints (including `-> None`).
+- **Pydantic V2**: data modeling, config, API schemas. No raw dicts.
+- **Strict**: `Final`, `Literal`, `Annotated`, `TypeAlias`.
+
+### 2. Modern Tooling
+- **Ruff**: Lint/Format. `ruff check --fix` and `ruff format` baseline.
+- **Analysis**: Pass `pyright` or `mypy --strict`.
+
+### 3. Async & Performance
+- **AsyncIO**: `async/await` for I/O. No `time.sleep`.
+- **ORMs**: Avoid N+1. SQLalchemy/Prisma `selectinload`/`joinedload`.
+
+### 4. Implementation
+- **Small Units**: Function > 25 lines refactor.
+- **Early Returns**: Guard clauses. Reduced nesting.
+- **Error**: Custom Exception classes. No bare `except:`.
+
+File Name: 02-testing-strategy.md
+# Skill: Python Testing
+## Mandate
+No code without tests. Ensure 80%+ coverage for new features.
+
+## Instructions
+1. Framework: Use `pytest`.
+2. Patterns: Use fixtures for setup. Use `parametrize` for multiple cases.
+3. Mocking: Use `unittest.mock` or `pytest-mock` for external dependencies.
+4. Verification: Provide the exact `pytest` command to run.
+
+File Name: 03-api-design.md
+# Skill: Python API Design
+## Mandate
+Consistent, idiomatic, and scalable internal/external APIs.
+
+## Instructions
+1. Consistency: Use snake_case for functions/vars. PascalCase for classes.
+2. Explicit: Errors should never pass silently. Use custom Exception classes.
+3. Documentation: Google-style Docstrings. Terse but informative.
+4. Modern: Use `async/await` where I/O bound. Use `pathlib` over `os.path`.
+
+File Name: 04-project-setup.md
+# Skill: Python Project Setup
+## Mandate
+Standardize the environment. Single source of truth.
+
+## Instructions
+1. Config: Use `pyproject.toml` for all tool configs (Ruff, Pytest, MyPy).
+2. Deps: Use `uv` or `poetry`. Avoid manual `requirements.txt` if possible.
+3. Structure: Follow src/ layout if project is large.

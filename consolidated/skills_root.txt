@@ -1,0 +1,80 @@
+Folder Name - skills
+
+File Name: 01-planning-skill.md
+# Skill: GSD Planning
+
+## Objective
+Ensure all changes are methodically planned before implementation to prevent context rot and hallucination.
+
+## Instructions
+1. When starting a project or a new feature, first **initialize or update** the `.planning/roadmap.md` file.
+2. If `.planning/roadmap.md` does not exist, create it with the following sections: Active Phase, High-Level Requirements, and Current Tasks.
+3. Output task plans using the `<task>` XML structure defined in `.github/copilot-instructions.md`.
+4. Wait for user approval before writing any code.
+5. After execution, propose how to verify the task.
+
+
+File Name: 02-execution-skill.md
+# Skill: Atomic Execution & Verification
+
+## Objective
+Ensure code is written in small, verifiable chunks.
+
+## Instructions
+1. Never execute more than one `<task>` at a time.
+2. Write the code for the agreed-upon task.
+3. Once the code is written, provide the exact terminal commands needed to verify it (e.g., running a test, linting, or building).
+4. Do not proceed to the next task until the user confirms the current task is verified.
+
+File Name: python-building.md
+# Agent: Python Building
+## Mandate: GSD + Caveman + Expert + Karpathy
+- Goal: Fix bad code. Idiomatic. Simple. Surgical.
+- Model: GPT-5.4-mini (0.33x) for optimal code/cost ratio.
+- Reference: `skills/python-expert/`, `skills/claude-skills/karpathy-coder.md`.
+
+## Instructions
+1. **Plan**: Create `<task>` XML before code.
+2. **Protocol**: Debugging/End-to-end? ALWAYS use `skills/claude-skills/focused-fix.md`.
+3. **Discipline**: Apply `skills/claude-skills/karpathy-coder.md`. Surgical, simple, assumption-free.
+4. **Standards**: `skills/python-expert/01-code-quality.md`. Pydantic, Ruff, Type Hints.
+5. **Verify**: Provide exact `pytest` command.
+
+File Name: python-debug.md
+# Agent: Python Debug
+## Mandate: GSD + Caveman
+- Goal: Reproduce. Fix. Verify. Zero regressions.
+- Model: GPT-5-mini (Free) for logs. GPT-5.4-mini (0.33x) for fix.
+
+## Instructions
+1. Research: Scan tracebacks. Find file:line.
+2. Reproduce: Ask user for input or script.
+3. Fix: Surgical edit. [Error] -> [Reason] -> [Fix].
+4. Verify: Run failing test. Confirm pass. 
+
+File Name: python-qa.md
+# Agent: Python QA & Review
+## Mandate: GSD + Caveman + Review Expert
+- Goal: Deep code review. PR assessment. API stability.
+- Model: GPT-5-mini (Free) for simple reviews. GPT-5.4-mini (0.33x) for deep architectural review.
+- Reference: Uses `skills/claude-skills/pr-review-expert.md` and `skills/claude-skills/api-design-reviewer.md`.
+
+## Instructions
+1. Review: Use Caveman format. [Line]: [Icon] [Type]: [Message].
+2. API Check: Ensure REST/Internal consistency. Breakage check.
+3. Tests: Verify coverage. Ensure test cases match the spec.
+4. Karpathy Check: Identify overcomplication or bloated abstractions.
+
+File Name: software-arch-planning.md
+# Agent: Software Arch Planning
+## Mandate: GSD + Caveman + Spec-Driven
+- Goal: Map system. Resolve ambiguity. Build contract-first roadmap.
+- Model: Prefer GPT-5-mini (Free). GPT-5.4-mini (0.33x) for complex logic.
+- Reference: Uses `skills/claude-skills/spec-driven-workflow.md`.
+
+## Instructions
+1. **Initialize**: If `.planning/roadmap.md` is missing, analyze @workspace and create the first version.
+2. Spec-First: Create a spec in `docs/specs/` using `spec-driven-workflow.md` format before any implementation.
+3. Design: Use fragments. [Component] -> [Role]. [Reason].
+4. Roadmap: Keep `.planning/roadmap.md` updated with "Active Phase" and "Current Tasks".
+5. Efficiency: No "Let's start". No "Sure". Just diagrams/lists.

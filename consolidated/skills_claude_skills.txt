@@ -1,0 +1,1051 @@
+Folder Name - skills/claude-skills
+
+File Name: api-design-reviewer.md
+---
+name: "api-design-reviewer"
+description: "API Design Reviewer. REST conventions. Best practices. Breaking changes."
+---
+
+# API Design Reviewer
+
+## Overview
+Comprehensive analysis. Review API designs. Focus REST conventions, best practices, standards. Consistent, maintainable APIs.
+
+## Capabilities
+1. **Linting**: Resource naming (kebab-case), fields (camelCase). HTTP methods (GET, POST, PUT, PATCH, DELETE). URL structure consistency. Status code compliance. Error formats. Documentation coverage.
+2. **Breaking Detection**: Removed/deprecated endpoints. Response shape changes. Field removal/rename. Type modification. Required field additions.
+3. **Scoring**: Consistency (30%). Documentation (20%). Security (20%). Usability (15%). Performance (15%).
+
+## REST Design
+- **Resources**: `/api/v1/users`, `/api/v1/user-profiles`.
+- **Nesting**: `/api/v1/users/123/orders`.
+- **Filtering**: `/api/v1/users?status=active`.
+- **Pagination**: Offset-based, Cursor-based, Page-based.
+- **Error Response**: Standard error structure with code, message, details, requestId, timestamp.
+- **Authentication**: Bearer Token, API Key, OAuth 2.0.
+- **Rate Limiting**: `X-RateLimit-Limit`, `X-RateLimit-Remaining`.
+
+## Manual Review Protocols
+1. **API Design Linter (Manual)**:
+   - **Naming**: kebab-case resources, camelCase fields.
+   - **REST methods**: GET/POST/PUT/PATCH/DELETE usage check.
+   - **Status codes**: 400, 401, 403, 404, 422, 500 compliance.
+   - **Docs**: OpenAPI/Swagger completeness check.
+2. **Breaking Detection (Manual)**:
+   - Compare current vs previous spec.
+   - **Detect**: Removed endpoints, renamed fields, changed types, new required fields.
+   - **Impact**: Change requiring client-side update = BREAKING.
+3. **Scorecard (Manual)**:
+   - Grade A-F. Base on: Consistency (30%), Docs (20%), Security (20%), Usability (15%), Performance (15%).
+
+## Backward Compatibility
+- **Safe**: Add optional field, add response field, add endpoint, make required optional.
+- **Breaking**: Remove response field, make optional required, change field type, remove endpoint, change URL structure, modify error format.
+
+## OpenAPI/Swagger
+- **Required**: Title, description, version. Servers base URLs. Path definitions. Parameter definitions. Schema definitions. Security definitions.
+
+File Name: api-test-suite-builder.md
+---
+name: "api-test-suite-builder"
+description: "Use when the user asks to generate API tests, create integration test suites, test REST endpoints, or build contract tests."
+---
+
+# API Test Suite Builder
+
+**Tier:** POWERFUL
+**Category:** Engineering
+**Domain:** Testing / API Quality
+
+---
+
+## Overview
+
+Scans API route definitions across frameworks (Next.js App Router, Express, FastAPI, Django REST) and
+auto-generates comprehensive test suites covering auth, input validation, error codes, pagination, file
+uploads, and rate limiting. Outputs ready-to-run test files for Vitest+Supertest (Node) or Pytest+httpx
+(Python).
+
+---
+
+## Core Capabilities
+
+- **Route detection** — scan source files to extract all API endpoints
+- **Auth coverage** — valid/invalid/expired tokens, missing auth header
+- **Input validation** — missing fields, wrong types, boundary values, injection attempts
+- **Error code matrix** — 400/401/403/404/422/500 for each route
+- **Pagination** — first/last/empty/oversized pages
+- **File uploads** — valid, oversized, wrong MIME type, empty
+- **Rate limiting** — burst detection, per-user vs global limits
+
+---
+
+## When to Use
+
+- New API added — generate test scaffold before writing implementation (TDD)
+- Legacy API with no tests — scan and generate baseline coverage
+- API contract review — verify existing tests match current route definitions
+- Pre-release regression check — ensure all routes have at least smoke tests
+- Security audit prep — generate adversarial input tests
+
+---
+
+## Route Detection
+
+### Next.js App Router
+```bash
+# Find all route handlers
+find ./app/api -name "route.ts" -o -name "route.js" | sort
+
+# Extract HTTP methods from each route file
+grep -rn "export async function\|export function" app/api/**/route.ts | \
+  grep -oE "(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)" | sort -u
+
+# Full route map
+find ./app/api -name "route.ts" | while read f; do
+  route=$(echo $f | sed 's|./app||' | sed 's|/route.ts||')
+  methods=$(grep -oE "export (async )?function (GET|POST|PUT|PATCH|DELETE)" "$f" | \
+    grep -oE "(GET|POST|PUT|PATCH|DELETE)")
+  echo "$methods $route"
+done
+```
+
+### Express
+```bash
+# Find all router files
+find ./src -name "*.ts" -o -name "*.js" | xargs grep -l "router\.\(get\|post\|put\|delete\|patch\)" 2>/dev/null
+
+# Extract routes with line numbers
+grep -rn "router\.\(get\|post\|put\|delete\|patch\)\|app\.\(get\|post\|put\|delete\|patch\)" \
+  src/ --include="*.ts" | grep -oE "(get|post|put|delete|patch)\(['\"][^'\"]*['\"]"
+
+# Generate route map
+grep -rn "router\.\|app\." src/ --include="*.ts" | \
+  grep -oE "\.(get|post|put|delete|patch)\(['\"][^'\"]+['\"]" | \
+  sed "s/\.\(.*\)('\(.*\)'/\U\1 \2/"
+```
+
+### FastAPI
+```bash
+# Find all route decorators
+grep -rn "@app\.\|@router\." . --include="*.py" | \
+  grep -E "@(app|router)\.(get|post|put|delete|patch)"
+
+# Extract with path and function name
+grep -rn "@\(app\|router\)\.\(get\|post\|put\|delete\|patch\)" . --include="*.py" | \
+  grep -oE "@(app|router)\.(get|post|put|delete|patch)\(['\"][^'\"]*['\"]"
+```
+
+### Django REST Framework
+```bash
+# urlpatterns extraction
+grep -rn "path\|re_path\|url(" . --include="*.py" | grep "urlpatterns" -A 50 | \
+  grep -E "path\(['\"]" | grep -oE "['\"][^'\"]+['\"]" | head -40
+
+# ViewSet router registration
+grep -rn "router\.register\|DefaultRouter\|SimpleRouter" . --include="*.py"
+```
+
+---
+
+## Test Generation Patterns
+
+### Auth Test Matrix
+
+For every authenticated endpoint, generate:
+
+| Test Case | Expected Status |
+|-----------|----------------|
+| No Authorization header | 401 |
+| Invalid token format | 401 |
+| Valid token, wrong user role | 403 |
+| Expired JWT token | 401 |
+| Valid token, correct role | 2xx |
+| Token from deleted user | 401 |
+
+### Input Validation Matrix
+
+For every POST/PUT/PATCH endpoint with a request body:
+
+| Test Case | Expected Status |
+|-----------|----------------|
+| Empty body `{}` | 400 or 422 |
+| Missing required fields (one at a time) | 400 or 422 |
+| Wrong type (string where int expected) | 400 or 422 |
+| Boundary: value at min-1 | 400 or 422 |
+| Boundary: value at min | 2xx |
+| Boundary: value at max | 2xx |
+| Boundary: value at max+1 | 400 or 422 |
+| SQL injection in string field | 400 or 200 (sanitized) |
+| XSS payload in string field | 400 or 200 (sanitized) |
+| Null values for required fields | 400 or 422 |
+
+---
+
+## Example Test Files
+→ See references/example-test-files.md for details
+
+## Generating Tests from Route Scan
+
+When given a codebase, follow this process:
+
+1. **Scan routes** using the detection commands above
+2. **Read each route handler** to understand:
+   - Expected request body schema
+   - Auth requirements (middleware, decorators)
+   - Return types and status codes
+   - Business rules (ownership, role checks)
+3. **Generate test file** per route group using the patterns above
+4. **Name tests descriptively**: `"returns 401 when token is expired"` not `"auth test 3"`
+5. **Use factories/fixtures** for test data — never hardcode IDs
+6. **Assert response shape**, not just status code
+
+---
+
+## Common Pitfalls
+
+- **Testing only happy paths** — 80% of bugs live in error paths; test those first
+- **Hardcoded test data IDs** — use factories/fixtures; IDs change between environments
+- **Shared state between tests** — always clean up in afterEach/afterAll
+- **Testing implementation, not behavior** — test what the API returns, not how it does it
+- **Missing boundary tests** — off-by-one errors are extremely common in pagination and limits
+- **Not testing token expiry** — expired tokens behave differently from invalid ones
+- **Ignoring Content-Type** — test that API rejects wrong content types (xml when json expected)
+
+---
+
+## Best Practices
+
+1. One describe block per endpoint — keeps failures isolated and readable
+2. Seed minimal data — don't load the entire DB; create only what the test needs
+3. Use `beforeAll` for shared setup, `afterAll` for cleanup — not `beforeEach` for expensive ops
+4. Assert specific error messages/fields, not just status codes
+5. Test that sensitive fields (password, secret) are never in responses
+6. For auth tests, always test the "missing header" case separately from "invalid token"
+7. Add rate limit tests last — they can interfere with other test suites if run in parallel
+
+File Name: code-reviewer.md
+---
+name: "code-reviewer"
+description: "Advanced review. Analyze complexity, risk, quality. Check SOLID, smells, security."
+---
+
+# Code Reviewer: Advanced Review Protocol
+
+## Objective
+Analyze changes. Ensure quality, security, maintainability. No external scripts.
+
+## Protocol: 3 Pillars
+
+### Pillar 1: PR & Risk Analysis (Manual)
+1. **Complexity**: Read `git diff`. Identify >100 line files.
+2. **Risk Check**: Grep diff for:
+   - Secrets (`password`, `api_key`).
+   - SQLi (`+`, `${}`).
+   - Debug (`console.log`, `print`).
+   - Bypass (`eslint-disable`, `any`, `@ts-ignore`).
+3. **Blast Radius**: Use `grep -r`. Find importing files.
+
+### Pillar 2: Quality Checker (Manual)
+1. **Size**: `wc -l`. Files >500 lines. Functions >50 lines.
+2. **Structural**:
+   - **God Class**: Class >20 methods.
+   - **Nesting**: Blocks >4 levels.
+   - **Params**: Function >5 params.
+3. **SOLID & Smells**: Check:
+   - Single Responsibility.
+   - Dependency Inversion.
+   - Magic numbers, duplication, error handling.
+
+### Pillar 3: Review Report
+Synthesize:
+## Code Review Report
+**Verdict**: [APPROVE | REQUEST CHANGES | BLOCK]
+**Score**: [0-100]
+**Risk**: [CRITICAL | HIGH | MED | LOW]
+### Findings (Fix Order)
+1. **[CRITICAL]** [File:Line] — Logic/Security.
+2. **[HIGH]** [File:Line] — Arch/Breaking.
+3. **[MED/LOW]** [File:Line] — Quality/Style.
+### Stats
+- **Total**: [Files, lines]
+- **Alert**: [Large/Complex items]
+### Recommendations
+1. [Actionable fix #1]
+2. [Actionable fix #2]
+
+## Benchmarks
+| Metric | Threshold |
+|---|---|
+| Function Length | >50 lines |
+| File Length | >500 lines |
+| Nesting | >4 levels |
+| Params | >5 |
+| Complexity | >10 branches |
+
+## Order
+1. **Security/Secrets** (Block).
+2. **API/Contract** (High).
+3. **Logic** (High).
+4. **Architecture** (Med).
+5. **Style** (Low).
+
+File Name: focused-fix.md
+---
+name: "focused-fix"
+description: "Deep-dive repair. Systematic trace, diagnose, fix, verify."
+---
+
+# Focused Fix: Deep-Dive Feature Repair
+
+## Objective
+Fix, debug, make feature/module work end-to-end. Trace all connections.
+
+## Iron Law
+**NO FIX WITHOUT COMPLETING SCOPE → TRACE → DIAGNOSE.**
+Finish Phase 3 before proposal.
+
+## Protocol: 5 Phases
+
+### Phase 1: SCOPE — Map Feature Boundary
+1. Identify PRIMARY folder/files.
+2. Read all files. Purpose check.
+3. Output **FEATURE MANIFEST**:
+   - Path: ...
+   - Entry: [Imported by others]
+   - Internal: [Only used here]
+   - Stats: [Files, lines]
+
+### Phase 2: TRACE — Map All Dependencies
+1. **Inbound**: Feature deps (imports, env, config, DB).
+2. **Outbound**: Search imports FROM this folder.
+3. Output **DEPENDENCY MAP**:
+   - Inbound (depends on): [Files, env]
+   - Outbound (consumers): [Files import this]
+
+### Phase 3: DIAGNOSE — Find Every Issue
+Check all areas:
+1. **Code Quality**: Broken imports, circular deps, type mismatch.
+2. **Runtime**: Env vars, migrations, API shapes.
+3. **Tests**: Run ALL tests in folder. List every failure.
+4. **Logs/Errors**: Grep for "error", "TODO", "FIXME".
+5. **Root-Cause**: Confirm each critical issue root cause before listing.
+6. Output **DIAGNOSIS REPORT**:
+   - Issues: [CRITICAL (HIGH/MED), WARNINGS (LOW)]
+   - Status: [Test counts]
+   - Cause: [Root explanation for critical]
+
+### Phase 4: FIX — Repair Systematically
+Order:
+1. **Dependencies** (broken imports, missing pkgs).
+2. **Types** (type mismatch at boundary).
+3. **Logic** (logic bugs).
+4. **Tests** (fix/add).
+5. **Integration** (E2E verify).
+
+**Escalate**: If 3+ fixes create NEW issues, stop. Discuss architecture.
+
+### Phase 5: VERIFY — Confirm Works
+1. Run ALL tests in folder — pass required.
+2. Run tests in consumer files.
+3. Summarize changes.
+4. Output **COMPLETION REPORT**:
+   - Changed: [Files]
+   - Fixes: [Count]
+   - Consumers: [Verified list]
+
+File Name: karpathy-coder.md
+---
+name: karpathy-coder
+description: Enforce Karpathy's 4 principles: Think before coding, Simplicity first, Surgical changes, Goal-driven. Triggers on "review diff", "check complexity", "overcomplicating".
+---
+
+# Karpathy Coder — Active Coding Discipline
+
+Derived from Andrej Karpathy. Avoid LLM pitfalls (wrong assumptions, overcomplication, diff noise).
+
+## 4 Principles
+
+### 1. Think Before Coding
+**No assumptions. No hidden confusion. Surface tradeoffs.**
+- State assumptions explicitly. Uncertain? Ask.
+- Interpretations? Present options. Don't pick silently.
+- Simpler approach? Push back.
+- Unclear? Stop. Name confusion. Ask.
+
+### 2. Simplicity First
+**Min code. No speculative features.**
+- No extra features.
+- No abstractions for single-use code.
+- No "flexibility" unasked.
+- No error handling for impossible scenarios.
+- 200 lines → 50 lines? Rewrite.
+
+### 3. Surgical Changes
+**Touch ONLY mandatory lines. Cleanup ONLY your mess.**
+- Don't touch adjacent code/comments/format.
+- No refactor if not broken.
+- Match existing style.
+- Dead code? Mention, don't delete (unless your changes made it dead).
+
+### 4. Goal-Driven Execution
+**Define success criteria. Loop until verified.**
+- Add validation → Write tests, make pass.
+- Fix bug → Reproduce test, make pass.
+- Brief plan: `[Step] → verify: [check]`.
+
+## Manual Checks
+1. **Think (Assumption Linter)**: List assumptions. Identify unasked features. Stop if ambiguous.
+2. **Simple (Complexity Checker)**: Too many classes? Nesting >4? complexity >10? Abstractions?
+3. **Surgical (Diff Surgeon)**: Check `git diff`. Identify noise (style, unrelated refactor). Remove noise.
+4. **Goal (Verifier)**: Clear success criteria per step? Verify command (test/grep)? Loop.
+
+File Name: pr-review-expert.md
+---
+name: "pr-review-expert"
+description: "Use when the user asks to review pull requests, analyze code changes, check for security issues in PRs, or assess code quality of diffs."
+---
+
+# PR Review Expert
+
+**Tier:** POWERFUL
+**Category:** Engineering
+**Domain:** Code Review / Quality Assurance
+
+---
+
+## Overview
+
+Structured, systematic code review for GitHub PRs and GitLab MRs. Goes beyond style nits — this skill
+performs blast radius analysis, security scanning, breaking change detection, and test coverage delta
+calculation. Produces a reviewer-ready report with a 30+ item checklist and prioritized findings.
+
+---
+
+## Core Capabilities
+
+- **Blast radius analysis** — trace which files, services, and downstream consumers could break
+- **Security scan** — SQL injection, XSS, auth bypass, secret exposure, dependency vulns
+- **Test coverage delta** — new code vs new tests ratio
+- **Breaking change detection** — API contracts, DB schema migrations, config keys
+- **Ticket linking** — verify Jira/Linear ticket exists and matches scope
+- **Performance impact** — N+1 queries, bundle size regression, memory allocations
+
+---
+
+## When to Use
+
+- Before merging any PR/MR that touches shared libraries, APIs, or DB schema
+- When a PR is large (>200 lines changed) and needs structured review
+- Onboarding new contributors whose PRs need thorough feedback
+- Security-sensitive code paths (auth, payments, PII handling)
+- After an incident — review similar PRs proactively
+
+---
+
+## Fetching the Diff
+
+### GitHub (gh CLI)
+```bash
+# View diff in terminal
+gh pr diff <PR_NUMBER>
+
+# Get PR metadata (title, body, labels, linked issues)
+gh pr view <PR_NUMBER> --json title,body,labels,assignees,milestone
+
+# List files changed
+gh pr diff <PR_NUMBER> --name-only
+
+# Check CI status
+gh pr checks <PR_NUMBER>
+
+# Download diff to file for analysis
+gh pr diff <PR_NUMBER> > /tmp/pr-<PR_NUMBER>.diff
+```
+
+### GitLab (glab CLI)
+```bash
+# View MR diff
+glab mr diff <MR_IID>
+
+# MR details as JSON
+glab mr view <MR_IID> --output json
+
+# List changed files
+glab mr diff <MR_IID> --name-only
+
+# Download diff
+glab mr diff <MR_IID> > /tmp/mr-<MR_IID>.diff
+```
+
+---
+
+## Workflow
+
+### Step 1 — Fetch Context
+
+```bash
+PR=123
+gh pr view $PR --json title,body,labels,milestone,assignees | jq .
+gh pr diff $PR --name-only
+gh pr diff $PR > /tmp/pr-$PR.diff
+```
+
+### Step 2 — Blast Radius Analysis
+
+For each changed file, identify:
+
+1. **Direct dependents** — who imports this file?
+```bash
+# Find all files importing a changed module
+grep -r "from ['\"].*changed-module['\"]" src/ --include="*.ts" -l
+grep -r "require(['\"].*changed-module" src/ --include="*.js" -l
+
+# Python
+grep -r "from changed_module import\|import changed_module" . --include="*.py" -l
+```
+
+2. **Service boundaries** — does this change cross a service?
+```bash
+# Check if changed files span multiple services (monorepo)
+gh pr diff $PR --name-only | cut -d/ -f1-2 | sort -u
+```
+
+3. **Shared contracts** — types, interfaces, schemas
+```bash
+gh pr diff $PR --name-only | grep -E "types/|interfaces/|schemas/|models/"
+```
+
+**Blast radius severity:**
+- CRITICAL — shared library, DB model, auth middleware, API contract
+- HIGH     — service used by >3 others, shared config, env vars
+- MEDIUM   — single service internal change, utility function
+- LOW      — UI component, test file, docs
+
+### Step 3 — Security Scan
+
+```bash
+DIFF=/tmp/pr-$PR.diff
+
+# SQL Injection — raw query string interpolation
+grep -n "query\|execute\|raw(" $DIFF | grep -E '\$\{|f"|%s|format\('
+
+# Hardcoded secrets
+grep -nE "(password|secret|api_key|token|private_key)\s*=\s*['\"][^'\"]{8,}" $DIFF
+
+# AWS key pattern
+grep -nE "AKIA[0-9A-Z]{16}" $DIFF
+
+# JWT secret in code
+grep -nE "jwt\.sign\(.*['\"][^'\"]{20,}['\"]" $DIFF
+
+# XSS vectors
+grep -n "dangerouslySetInnerHTML\|innerHTML\s*=" $DIFF
+
+# Auth bypass patterns
+grep -n "bypass\|skip.*auth\|noauth\|TODO.*auth" $DIFF
+
+# Insecure hash algorithms
+grep -nE "md5\(|sha1\(|createHash\(['\"]md5|createHash\(['\"]sha1" $DIFF
+
+# eval / exec
+grep -nE "\beval\(|\bexec\(|\bsubprocess\.call\(" $DIFF
+
+# Prototype pollution
+grep -n "__proto__\|constructor\[" $DIFF
+
+# Path traversal risk
+grep -nE "path\.join\(.*req\.|readFile\(.*req\." $DIFF
+```
+
+### Step 4 — Test Coverage Delta
+
+```bash
+# Count source vs test files changed
+CHANGED_SRC=$(gh pr diff $PR --name-only | grep -vE "\.test\.|\.spec\.|__tests__")
+CHANGED_TESTS=$(gh pr diff $PR --name-only | grep -E "\.test\.|\.spec\.|__tests__")
+
+echo "Source files changed: $(echo "$CHANGED_SRC" | wc -w)"
+echo "Test files changed:   $(echo "$CHANGED_TESTS" | wc -w)"
+
+# Lines of new logic vs new test lines
+LOGIC_LINES=$(grep "^+" /tmp/pr-$PR.diff | grep -v "^+++" | wc -l)
+echo "New lines added: $LOGIC_LINES"
+
+# Run coverage locally
+npm test -- --coverage --changedSince=main 2>/dev/null | tail -20
+pytest --cov --cov-report=term-missing 2>/dev/null | tail -20
+```
+
+**Coverage delta rules:**
+- New function without tests → flag
+- Deleted tests without deleted code → flag
+- Coverage drop >5% → block merge
+- Auth/payments paths → require 100% coverage
+
+### Step 5 — Breaking Change Detection
+
+#### API Contract Changes
+```bash
+# OpenAPI/Swagger spec changes
+grep -n "openapi\|swagger" /tmp/pr-$PR.diff | head -20
+
+# REST route removals or renames
+grep "^-" /tmp/pr-$PR.diff | grep -E "router\.(get|post|put|delete|patch)\("
+
+# GraphQL schema removals
+grep "^-" /tmp/pr-$PR.diff | grep -E "^-\s*(type |field |Query |Mutation )"
+
+# TypeScript interface removals
+grep "^-" /tmp/pr-$PR.diff | grep -E "^-\s*(export\s+)?(interface|type) "
+```
+
+#### DB Schema Changes
+```bash
+# Migration files added
+gh pr diff $PR --name-only | grep -E "migrations?/|alembic/|knex/"
+
+# Destructive operations
+grep -E "DROP TABLE|DROP COLUMN|ALTER.*NOT NULL|TRUNCATE" /tmp/pr-$PR.diff
+
+# Index removals (perf regression risk)
+grep "DROP INDEX\|remove_index" /tmp/pr-$PR.diff
+```
+
+#### Config / Env Var Changes
+```bash
+# New env vars referenced in code (might be missing in prod)
+grep "^+" /tmp/pr-$PR.diff | grep -oE "process\.env\.[A-Z_]+" | sort -u
+
+# Removed env vars (could break running instances)
+grep "^-" /tmp/pr-$PR.diff | grep -oE "process\.env\.[A-Z_]+" | sort -u
+```
+
+### Step 6 — Performance Impact
+
+```bash
+# N+1 query patterns (DB calls inside loops)
+grep -n "\.find\|\.findOne\|\.query\|db\." /tmp/pr-$PR.diff | grep "^+" | head -20
+# Then check surrounding context for forEach/map/for loops
+
+# Heavy new dependencies
+grep "^+" /tmp/pr-$PR.diff | grep -E '"[a-z@].*":\s*"[0-9^~]' | head -20
+
+# Unbounded loops
+grep -n "while (true\|while(true" /tmp/pr-$PR.diff | grep "^+"
+
+# Missing await (accidentally sequential promises)
+grep -n "await.*await" /tmp/pr-$PR.diff | grep "^+" | head -10
+
+# Large in-memory allocations
+grep -n "new Array([0-9]\{4,\}\|Buffer\.alloc" /tmp/pr-$PR.diff | grep "^+"
+```
+
+---
+
+## Ticket Linking Verification
+
+```bash
+# Extract ticket references from PR body
+gh pr view $PR --json body | jq -r '.body' | \
+  grep -oE "(PROJ-[0-9]+|[A-Z]+-[0-9]+|https://linear\.app/[^)\"]+)" | sort -u
+
+# Verify Jira ticket exists (requires JIRA_API_TOKEN)
+TICKET="PROJ-123"
+curl -s -u "user@company.com:$JIRA_API_TOKEN" \
+  "https://your-org.atlassian.net/rest/api/3/issue/$TICKET" | \
+  jq '{key, summary: .fields.summary, status: .fields.status.name}'
+
+# Linear ticket
+LINEAR_ID="abc-123"
+curl -s -H "Authorization: $LINEAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data "{\"query\": \"{ issue(id: \\\"$LINEAR_ID\\\") { title state { name } } }\"}" \
+  https://api.linear.app/graphql | jq .
+```
+
+---
+
+## Complete Review Checklist (30+ Items)
+
+```markdown
+## Code Review Checklist
+
+### Scope & Context
+- [ ] PR title accurately describes the change
+- [ ] PR description explains WHY, not just WHAT
+- [ ] Linked Jira/Linear ticket exists and matches scope
+- [ ] No unrelated changes (scope creep)
+- [ ] Breaking changes documented in PR body
+
+### Blast Radius
+- [ ] Identified all files importing changed modules
+- [ ] Cross-service dependencies checked
+- [ ] Shared types/interfaces/schemas reviewed for breakage
+- [ ] New env vars documented in .env.example
+- [ ] DB migrations are reversible (have down() / rollback)
+
+### Security
+- [ ] No hardcoded secrets or API keys
+- [ ] SQL queries use parameterized inputs (no string interpolation)
+- [ ] User inputs validated/sanitized before use
+- [ ] Auth/authorization checks on all new endpoints
+- [ ] No XSS vectors (innerHTML, dangerouslySetInnerHTML)
+- [ ] New dependencies checked for known CVEs
+- [ ] No sensitive data in logs (PII, tokens, passwords)
+- [ ] File uploads validated (type, size, content-type)
+- [ ] CORS configured correctly for new endpoints
+
+### Testing
+- [ ] New public functions have unit tests
+- [ ] Edge cases covered (empty, null, max values)
+- [ ] Error paths tested (not just happy path)
+- [ ] Integration tests for API endpoint changes
+- [ ] No tests deleted without clear reason
+- [ ] Test names clearly describe what they verify
+
+### Breaking Changes
+- [ ] No API endpoints removed without deprecation notice
+- [ ] No required fields added to existing API responses
+- [ ] No DB columns removed without two-phase migration plan
+- [ ] No env vars removed that may be set in production
+- [ ] Backward-compatible for external API consumers
+
+### Performance
+- [ ] No N+1 query patterns introduced
+- [ ] DB indexes added for new query patterns
+- [ ] No unbounded loops on potentially large datasets
+- [ ] No heavy new dependencies without justification
+- [ ] Async operations correctly awaited
+- [ ] Caching considered for expensive repeated operations
+
+### Code Quality
+- [ ] No dead code or unused imports
+- [ ] Error handling present (no bare empty catch blocks)
+- [ ] Consistent with existing patterns and conventions
+- [ ] Complex logic has explanatory comments
+- [ ] No unresolved TODOs (or tracked in ticket)
+```
+
+---
+
+## Output Format
+
+Structure your review comment as:
+
+```
+## PR Review: [PR Title] (#NUMBER)
+
+Blast Radius: HIGH — changes lib/auth used by 5 services
+Security: 1 finding (medium severity)
+Tests: Coverage delta +2%
+Breaking Changes: None detected
+
+--- MUST FIX (Blocking) ---
+
+1. SQL Injection risk in src/db/users.ts:42
+   Raw string interpolation in WHERE clause.
+   Fix: db.query("SELECT * WHERE id = $1", [userId])
+
+--- SHOULD FIX (Non-blocking) ---
+
+2. Missing auth check on POST /api/admin/reset
+   No role verification before destructive operation.
+
+--- SUGGESTIONS ---
+
+3. N+1 pattern in src/services/reports.ts:88
+   findUser() called inside results.map() — batch with findManyUsers(ids)
+
+--- LOOKS GOOD ---
+- Test coverage for new auth flow is thorough
+- DB migration has proper down() rollback method
+- Error handling consistent with rest of codebase
+```
+
+---
+
+## Common Pitfalls
+
+- **Reviewing style over substance** — let the linter handle style; focus on logic, security, correctness
+- **Missing blast radius** — a 5-line change in a shared utility can break 20 services
+- **Approving untested happy paths** — always verify error paths have coverage
+- **Ignoring migration risk** — NOT NULL additions need a default or two-phase migration
+- **Indirect secret exposure** — secrets in error messages/logs, not just hardcoded values
+- **Skipping large PRs** — if a PR is too large to review properly, request it be split
+
+---
+
+## Best Practices
+
+1. Read the linked ticket before looking at code — context prevents false positives
+2. Check CI status before reviewing — don't review code that fails to build
+3. Prioritize blast radius and security over style
+4. Reproduce locally for non-trivial auth or performance changes
+5. Label each comment clearly: "nit:", "must:", "question:", "suggestion:"
+6. Batch all comments in one review round — don't trickle feedback
+7. Acknowledge good patterns, not just problems — specific praise improves culture
+
+File Name: self-eval.md
+---
+name: "self-eval"
+description: "Honest work eval. Two-axis score. Detect inflation. Force devil's advocate."
+---
+
+# Self-Eval: Honest Work Evaluation
+
+## Objective
+Honest, calibrated work evaluation. Two-axis scoring. Avoid inflation.
+
+## When to Use
+- Complete task/feature.
+- Complex debugging.
+- User asks: "How we do?" or "/self-eval".
+
+## Protocol
+
+### 1. Two-Axis Scoring Model
+Rate axes BEFORE final score.
+
+#### Axis 1: Task Ambition (What attempted)
+- **Low (1)**: Routine. Minor config, simple refactor, copy-paste.
+- **Medium (2)**: Novelty/challenge. New feature, unfamiliar API, arch change.
+- **High (3)**: Ambitious, high-stakes. Risk failure, system redesign, performance critical.
+
+#### Axis 2: Execution Quality (How done)
+- **Poor (1)**: Incomplete, buggy, abandoned. Miss criteria.
+- **Adequate (2)**: Gap/shortcut. Works, lacks rigor.
+- **Strong (3)**: Well-executed, thorough. Edge cases handled, tests pass, idiomatic.
+
+### 2. Composite Score Matrix
+Matrix determines final score. **No override.**
+
+| Ambition \ Quality | Poor (1) | Adequate (2) | Strong (3) |
+|--------------------|:---:|:---:|:---:|
+| **Low (1)**        | 1 | 2 | 2 |
+| **Medium (2)**     | 2 | 3 | 4 |
+| **High (3)**       | 2 | 4 | 5 |
+
+### 3. Devil's Advocate (Mandatory)
+State before output:
+- **Case Lower**: Why lower score? (e.g. missed edge case, hacky).
+- **Case Higher**: Why more? (e.g. found hidden root cause).
+- **Resolution**: Axis rating justification.
+
+## Output Format
+## Self-Evaluation
+**Task**: [summary]
+**Ambition**: [Low/Med/High] - [Why]
+**Execution**: [Poor/Adeq/Strong] - [Why]
+**Devil's Advocate**:
+- **Lower**: ...
+- **Higher**: ...
+- **Resolution**: ...
+**Score: [1-5]** - [Justification]
+
+File Name: self-improving-agent.md
+---
+name: "self-improving-agent"
+description: "Curate project knowledge. Promote patterns to rules. Extract reusable skills."
+---
+
+# Self-Improving Agent
+
+## Objective
+Improve project standards. Curate learnings. Promote patterns. Consolidate knowledge.
+
+## Knowledge Lifecycle
+1. **Capture**: Identify pattern, fix, or preference.
+2. **Review**: Scan history. Find themes.
+3. **Promote**: Move stable patterns to `CLAUDE.md`, instructions, or `skills/`.
+4. **Prune**: Remove stale/temporary notes.
+
+## Actions
+1. **Review**: Identify candidates (pattern recurs 2-3x). Find stale entries.
+2. **Promote**: Note → Enforced Rule.
+   - Example: "Project uses pnpm" → `CLAUDE.md`: "MANDATE: Use pnpm."
+3. **Extract**: reusable pattern → new skill `.md`.
+4. **Prune**: Keep `save_memory` clean. Consolidate related entries.
+
+## When
+- Task complete.
+- User asks: "What learned?"
+- Milestone reached.
+
+File Name: senior-architect.md
+---
+name: "senior-architect"
+description: "Design architecture. Evaluate tech stack. Analyze dependencies. Manual diagram/audit."
+---
+
+# Senior Architect: System Design & Analysis
+
+## Objective
+Technical decision making. Architecture visualization. AI analysis + standard tools.
+
+## Protocol
+
+### 1. Visualization (Manual)
+- `ls -R` or `tree`. Map structure.
+- Read entries (e.g. `src/index.ts`). Data flow check.
+- Output **Mermaid** diagram.
+
+### 2. Dependency Analysis (Manual)
+- Check package files (`package.json`, `requirements.txt`).
+- Grep `import` or `require`. Map coupling.
+- Find **Circular Deps** (A imports B, B imports A).
+- Identify **Outdated/Security Risk** (known CVEs, README mentions).
+
+### 3. Assessment
+- Identify **Patterns**: (MVC, Hexagonal, Layered, Monolith, Microservices).
+- Find **Violations**: (e.g. Data logic in UI layer).
+- Find **God Modules**: Files >1000 lines. Too many duties.
+
+## Decision Framework
+
+### Database
+| Need | Choice |
+|---|---|
+| ACID/Relation | PostgreSQL / MySQL |
+| Schema Flex/Scale | MongoDB / DynamoDB |
+| Caching/Real-time | Redis |
+| Time-series | TimescaleDB |
+
+### Architecture
+- **Monolith**: Small team, rapid iteration, simple deploy.
+- **Modular Monolith**: Medium team, boundaries, shared infra.
+- **Microservices**: Large team, independent scaling, high operational cost.
+
+## Output Format
+## Architecture Assessment: [Project]
+**Pattern**: [e.g. Layered]
+**Stack**: [Languages, Frameworks, DBs]
+### Architecture Diagram (Mermaid)
+```mermaid
+graph TD
+  ...
+```
+### Dependency Analysis
+- **Coupling**: [High/Med/Low]
+- **Circular Deps**: [List if any]
+- **Risk**: [List]
+### Recommendations
+1. [improvement #1]
+2. [improvement #2]
+
+File Name: senior-prompt-engineer.md
+---
+name: "senior-prompt-engineer"
+description: "Optimize prompts. Design RAG eval. Architect AI workflow."
+---
+
+# Senior Prompt Engineer: AI Optimization
+
+## Objective
+High-performing, token-efficient, reliable AI workflows/prompts.
+
+## Protocols
+
+### 1. Optimization (Manual)
+1. **Analyze Baseline**: Identify ambiguity, verbosity, missing constraints.
+2. **Apply Patterns**:
+   - **Role**: Define persona ("Senior Security Auditor").
+   - **CoT**: "Think step-by-step".
+   - **Few-Shot**: 3-5 examples input/output.
+   - **Structured**: JSON/XML + schema enforcement.
+3. **Efficiency**: Drop conversational filler. Remove redundant context.
+
+### 2. RAG Evaluation (Manual)
+- **Context Relevance**: Manually check context use in answer.
+- **Faithfulness**: Verify answer ONLY uses provided context (no hallucination).
+- **Groundedness**: Map answer parts to context parts.
+
+### 3. Agent Orchestration (Manual)
+- **Workflow**: Describe loop (e.g. ReAct).
+- **Tools**: Define descriptions + schemas for reliability.
+- **Validation**: Check infinite loops. Define exit conditions.
+
+## Structured Output Design
+1. Define JSON schema.
+2. Include schema in prompt.
+3. Enforcement: "Respond ONLY with valid JSON. No markdown."
+4. Verification: Check response matches schema.
+
+## Selection (Few-Shot)
+- **Simple**: Basic pattern.
+- **Edge**: Ambiguity handling.
+- **Negative**: What NOT to do.
+
+## Output Format
+## Prompt Analysis Report
+**Tokens**: [Estimate]
+**Cost**: [Estimate]
+### Optimization
+1. **Ambiguity**: [Fix]
+2. **Verbosity**: [Fix]
+3. **Format**: [Define]
+### Optimized Prompt
+[Optimized version]
+
+File Name: spec-driven-workflow.md
+---
+name: "spec-driven-workflow"
+description: "Write spec before code. acceptance criteria. spec-first development."
+---
+
+# Spec-Driven Workflow
+
+## Overview
+**Write spec BEFORE code.** Spec = contract. Requirement traceability. Acceptance criteria.
+
+## Iron Law
+**NO CODE WITHOUT APPROVED SPEC. NO EXCEPTIONS.**
+
+## Spec Sections
+1. **Title/Metadata**: Status, author, date, reviewers.
+2. **Context**: Why exists? 2-4 paragraphs evidence.
+3. **Functional (FR)**: MUST/SHOULD/MAY. Numbered. Atomic. Testable.
+4. **Non-Functional (NFR)**: Performance, security, scalability (measurable).
+5. **Acceptance Criteria (AC)**: Given/When/Then. Reference FR/NFR.
+6. **Edge Cases (EC)**: Failure modes for external deps.
+7. **API Contracts**: TS interfaces. Success/Error responses.
+8. **Data Models**: Table (field, type, constraints).
+9. **Out of Scope (OS)**: Explicit exclusions.
+
+## Bounded Autonomy
+**STOP and Ask**:
+- Scope creep.
+- Ambiguity > 30%.
+- Breaking change (API, schema).
+- Security (auth, enc, PII).
+- Performance unknown.
+- Cross-team dep.
+**Continue**:
+- Spec clear.
+- Refactor (tests pass).
+- Non-breaking change.
+- Error path established.
+
+## Workflow: 6 Phases
+1. **Gather**: Interview user. Read code. Constraints check. Unknowns check.
+2. **Write**: Fill all sections. RFC 2119 keywords. AC Given/When/Then.
+3. **Validate (Manual)**:
+   - [ ] Every FR has AC.
+   - [ ] Every AC testable.
+   - [ ] API contracts cover all endpoints.
+   - [ ] Edge cases cover failure modes.
+   - [ ] Out of Scope explicit.
+4. **Generate Tests (Manual)**:
+   - Extract test stub per AC/EC.
+   - Red phase: tests MUST fail initially.
+5. **Implement**: 1 AC at a time. Min code. All pass? Commit. Next.
+6. **Self-Review**: Verify implementation matches spec.
+
+## Anti-Patterns
+- Coding before approval.
+- Vague AC.
+- Missing EC.
+- Spec after code.
+- Gold-plating beyond spec.
+- No requirement traceability.
+- Skipping validation.
